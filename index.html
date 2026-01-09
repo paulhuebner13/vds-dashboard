@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VDS Report Dashboard – Tennis Countries</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="title">
+      <h1>Tennis Country Dashboard</h1>
+      <p class="subtitle">Interactive overview of country strength and top-player performance (ATP/WTA)</p>
+    </div>
+
+    <div class="controls">
+      <label for="modeSelect">Dataset:</label>
+      <select id="modeSelect">
+        <option value="WTA">WTA</option>
+        <option value="ATP">ATP</option>
+        <option value="BOTH" selected>Both</option>
+      </select>
+
+      <button id="clearSelectionBtn" title="Clear selected country">Clear selection</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <div class="cardHeader">
+        <h2 id="chart1Title">Best player vs rest of country (log–log)</h2>
+        <div class="hint">Click a country to link-highlight across all views.</div>
+      </div>
+      <div id="chart1" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="cardHeader">
+        <h2 id="chart2Title">Top 20 countries by number of players (Top 400)</h2>
+        <div class="hint">Hover bars to list players.</div>
+      </div>
+      <div id="chart2" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="cardHeader">
+        <h2 id="chart3Title">Top 20 countries by total points</h2>
+        <div class="hint">Hover bars to list players with points.</div>
+      </div>
+      <div id="chart3" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="cardHeader">
+        <h2>ATP vs WTA total points (all countries, log–log)</h2>
+        <div class="hint">Always shows both datasets (not affected by the dropdown).</div>
+      </div>
+      <div id="chart4" class="chart"></div>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" style="display:none;"></div>
+
+  <footer class="footer">
+    <div>
+      <strong>Interaction:</strong> dropdown filters 3 charts; clicking any country highlights it across all charts.
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
