@@ -8,6 +8,24 @@ const tooltip = d3.select("#tooltip");
 const modeSelect = document.getElementById("modeSelect");
 const clearSelectionBtn = document.getElementById("clearSelectionBtn");
 
+// Prevent browser zoom gestures (trackpad pinch / ctrl+wheel / double-tap zoom)
+document.addEventListener("wheel", (e) => {
+  if (e.ctrlKey) e.preventDefault();
+}, { passive: false });
+
+// Safari (gesture events)
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.addEventListener("gesturechange", (e) => e.preventDefault());
+document.addEventListener("gestureend", (e) => e.preventDefault());
+
+// Double click on SVG should not trigger any zoom behaviour
+document.addEventListener("dblclick", (e) => {
+  if (e.target && (e.target.tagName === "svg" || e.target.closest("svg"))) {
+    e.preventDefault();
+  }
+});
+
+
 let rawATP = [];
 let rawWTA = [];
 
@@ -163,8 +181,22 @@ function buildATPvsWTA() {
 // ======================
 function setActiveCountry(countryOrNull) {
   activeCountry = countryOrNull;
-  renderAll();
+  updateHighlight();   // nur Styles anpassen, kein Re-Render
 }
+
+function updateHighlight() {
+  // Circles (scatterplots)
+  d3.selectAll("circle[data-country]")
+    .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
+    .attr("stroke", d => (d.Country === activeCountry ? "#ffffff" : "none"))
+    .attr("stroke-width", d => (d.Country === activeCountry ? 2 : 0));
+
+  // Bars (rectangles)
+  d3.selectAll("rect[data-country]")
+    .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
+    .attr("fill", d => (d.Country === activeCountry ? "#ffffff" : "gray"));
+}
+
 
 // ======================
 // Chart rendering (D3)
@@ -186,8 +218,8 @@ function renderChart1(container, data) {
   const h = H - margin.top - margin.bottom;
 
   const svg = d3.select(container).append("svg")
-    .attr("width", W)
-    .attr("height", H);
+  .attr("viewBox", `0 0 ${W} ${H}`)
+  .attr("preserveAspectRatio", "none");
 
   const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
 
@@ -267,25 +299,31 @@ function renderChart1(container, data) {
 
   // Points
   g.selectAll("circle")
-    .data(pts, d => d.Country)
-    .join("circle")
-    .attr("cx", d => x(d.restPoints))
-    .attr("cy", d => y(d.bestPoints))
-    .attr("r", d => (d.Country === activeCountry ? 6 : 4))
-    .attr("fill", d => (d.Country === activeCountry ? "#ffffff" : "gray"))
-    .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
-    .style("cursor", "pointer")
-    .on("mousemove", (event, d) => {
-      const html = `
-        <div class="tTitle">${d.Country}</div>
-        <div class="tRow"><b>Best player:</b> ${d.bestName} (${d.bestGender})</div>
-        <div class="tRow"><b>Best points:</b> ${formatInt(d.bestPoints)}</div>
-        <div class="tRow"><b>Rest of country:</b> ${formatInt(d.restPoints)}</div>
-      `;
-      showTooltip(html, event);
-    })
-    .on("mouseleave", hideTooltip)
-    .on("click", (_, d) => setActiveCountry(d.Country === activeCountry ? null : d.Country));
+  .data(pts, d => d.Country)
+  .join("circle")
+  .attr("cx", d => x(d.restPoints))
+  .attr("cy", d => y(d.bestPoints))
+  .attr("data-country", d => d.Country)
+  .attr("r", 4)
+  .attr("fill", "gray")
+  .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
+  .attr("stroke", d => (d.Country === activeCountry ? "#ffffff" : "none"))
+  .attr("stroke-width", d => (d.Country === activeCountry ? 2 : 0))
+  .style("cursor", "pointer")
+  .on("mousemove", (event, d) => {
+    const html = `
+      <div class="tTitle">${d.Country}</div>
+      <div class="tRow"><b>Best player:</b> ${d.bestName} (${d.bestGender})</div>
+      <div class="tRow"><b>Best points:</b> ${formatInt(d.bestPoints)}</div>
+      <div class="tRow"><b>Rest of country:</b> ${formatInt(d.restPoints)}</div>
+    `;
+    showTooltip(html, event);
+  })
+  .on("mouseleave", hideTooltip)
+  .on("click", (event, d) => {
+    event.preventDefault();
+    setActiveCountry(d.Country === activeCountry ? null : d.Country);
+  });
 }
 
 function renderBarTop20(container, items, valueKey, titleSuffix, tooltipBuilder) {
@@ -335,6 +373,7 @@ function renderBarTop20(container, items, valueKey, titleSuffix, tooltipBuilder)
   g.selectAll("rect")
     .data(top20, d => d.Country)
     .join("rect")
+    .attr("data-country", d => d.Country)
     .attr("x", 0)
     .attr("y", d => y(d.Country))
     .attr("height", y.bandwidth())
@@ -355,8 +394,11 @@ function renderChart2(container, data) {
     "countPlayers",
     "players",
     (d) => {
-      const players = d.playersSorted.map(p => `${p.Name} (${formatInt(p.Points)})`);
-      const list = players.map(x => `<li>${x}</li>`).join("");
+      const shown = d.playersSorted.slice(0, 10).map(p => `${p.Name} (${formatInt(p.Points)})`);
+      const remaining = Math.max(0, d.playersSorted.length - 10);
+
+      let list = shown.map(x => `<li>${x}</li>`).join("");
+      if (remaining > 0) list += `<li>... (+${remaining} more)</li>`;
       return `
         <div class="tTitle">${d.Country}</div>
         <div class="tRow"><b>Players in dataset:</b> ${d.countPlayers}</div>
@@ -368,24 +410,32 @@ function renderChart2(container, data) {
 }
 
 function renderChart3(container, data) {
-  // Top 20 by total points; tooltip lists players with points
+  // Top 20 by total points; tooltip lists only top 10 players (then "... +X more")
   renderBarTop20(
     container,
     data,
     "totalPoints",
     "points",
     (d) => {
-      const players = d.playersSorted.map(p => `${p.Name} (${formatInt(p.Points)})`);
-      const list = players.map(x => `<li>${x}</li>`).join("");
+      const shown = d.playersSorted
+        .slice(0, 10)
+        .map(p => `${p.Name} (${formatInt(p.Points)})`);
+
+      const remaining = Math.max(0, d.playersSorted.length - 10);
+
+      let list = shown.map(x => `<li>${x}</li>`).join("");
+      if (remaining > 0) list += `<li>... (+${remaining} more)</li>`;
+
       return `
         <div class="tTitle">${d.Country}</div>
         <div class="tRow"><b>Total points:</b> ${formatInt(d.totalPoints)}</div>
-        <div class="tRow">Players (sorted):</div>
+        <div class="tRow">Top 10 players (sorted):</div>
         <ul>${list}</ul>
       `;
     }
   );
 }
+
 
 function renderChart4(container, data) {
   // ATP vs WTA scatter (always all countries), log-log, hover shows both
@@ -443,24 +493,30 @@ function renderChart4(container, data) {
     .text("WTA total points");
 
   g.selectAll("circle")
-    .data(data, d => d.Country)
-    .join("circle")
-    .attr("cx", d => x(d.atp))
-    .attr("cy", d => y(d.wta))
-    .attr("r", d => (d.Country === activeCountry ? 6 : 4))
-    .attr("fill", d => (d.Country === activeCountry ? "#ffffff" : "gray"))
-    .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
-    .style("cursor", "pointer")
-    .on("mousemove", (event, d) => {
-      const html = `
-        <div class="tTitle">${d.Country}</div>
-        <div class="tRow"><b>ATP points:</b> ${formatInt(d.atp)}</div>
-        <div class="tRow"><b>WTA points:</b> ${formatInt(d.wta)}</div>
-      `;
-      showTooltip(html, event);
-    })
-    .on("mouseleave", hideTooltip)
-    .on("click", (_, d) => setActiveCountry(d.Country === activeCountry ? null : d.Country));
+  .data(data, d => d.Country)
+  .join("circle")
+  .attr("cx", d => x(d.atp))
+  .attr("cy", d => y(d.wta))
+  .attr("data-country", d => d.Country)
+  .attr("r", 4)
+  .attr("fill", "gray")
+  .attr("opacity", d => (activeCountry && d.Country !== activeCountry ? 0.35 : 0.8))
+  .attr("stroke", d => (d.Country === activeCountry ? "#ffffff" : "none"))
+  .attr("stroke-width", d => (d.Country === activeCountry ? 2 : 0))
+  .style("cursor", "pointer")
+  .on("mousemove", (event, d) => {
+    const html = `
+      <div class="tTitle">${d.Country}</div>
+      <div class="tRow"><b>ATP points:</b> ${formatInt(d.atp)}</div>
+      <div class="tRow"><b>WTA points:</b> ${formatInt(d.wta)}</div>
+    `;
+    showTooltip(html, event);
+  })
+  .on("mouseleave", hideTooltip)
+  .on("click", (event, d) => {
+    event.preventDefault();
+    setActiveCountry(d.Country === activeCountry ? null : d.Country);
+  });
 }
 
 // ======================
@@ -485,6 +541,7 @@ function renderAll() {
   renderChart2("#chart2", countryData);
   renderChart3("#chart3", countryData);
   renderChart4("#chart4", allCountriesATP_WTA);
+  updateHighlight();
 }
 
 // ======================
@@ -510,13 +567,6 @@ async function init() {
   clearSelectionBtn.addEventListener("click", () => {
     setActiveCountry(null);
   });
-
-  // Re-render on resize
-  const ro = new ResizeObserver(() => renderAll());
-  ro.observe(document.querySelector("#chart1"));
-  ro.observe(document.querySelector("#chart2"));
-  ro.observe(document.querySelector("#chart3"));
-  ro.observe(document.querySelector("#chart4"));
 
   renderAll();
 }

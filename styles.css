@@ -1,3 +1,18 @@
+html, body {
+  touch-action: none;          /* blockiert Gesten-Zoom */
+  overscroll-behavior: none;   /* verhindert “bounce” / Scroll-Chain */
+}
+.chart, svg {
+  touch-action: none;          /* wichtig: SVGs triggern sonst Smart-Zoom */
+}
+
+.chart svg {
+  width: 100%;
+  height: 100%;
+  display: block;       /* verhindert kleine Inline-SVG Layout-Effekte */
+}
+
+
 :root {
   --bg: #0b0f14;
   --card: #111826;
@@ -55,7 +70,7 @@ button { cursor: pointer; }
 .cardHeader h2 { margin: 0; font-size: 15px; }
 .hint { margin-top: 4px; color: var(--muted); font-size: 12px; }
 
-.chart { flex: 1; min-height: 360px; padding: 4px; }
+.chart { flex: 1; min-height: 360px; padding: 4px; overflow: hidden;}
 
 .footer {
   padding: 10px 14px 16px;
@@ -84,4 +99,31 @@ button { cursor: pointer; }
 @media (max-width: 980px) {
   .grid { grid-template-columns: 1fr; }
   .card { min-height: 460px; }
+}
+
+
+/* Dashboard bleibt 2x2 starr */
+.grid {
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 420px;  /* jede Kachel feste Höhe */
+}
+
+/* Karte darf nicht wachsen */
+.card {
+  height: 420px;          /* muss zur grid-auto-rows passen */
+  min-height: 420px;
+  overflow: hidden;
+}
+
+/* Chartfläche fix */
+.chart {
+  height: 360px;
+  overflow: hidden;
+}
+
+/* SVG immer innerhalb der Box */
+.chart svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
